@@ -1,0 +1,298 @@
+### =========================
+### AUTH
+### =========================
+
+### Register a new user
+# @name register
+POST http://localhost:3000/auth/register
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "secret123",
+  "name": "Іван"
+}
+
+###
+
+### Register with a username that already exists -> 409
+POST http://localhost:3000/auth/register
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "secret123",
+  "name": "Іван"
+}
+
+###
+
+### Register with invalid data (validation error) -> 400
+POST http://localhost:3000/auth/register
+Content-Type: application/json
+
+{
+  "username": "iv",
+  "password": "123",
+  "name": "I"
+}
+
+###
+
+### Register a second user (used later to test ownership / 403)
+# @name registerOther
+POST http://localhost:3000/auth/register
+Content-Type: application/json
+
+{
+  "username": "olena_koval",
+  "password": "secret456",
+  "name": "Олена"
+}
+
+###
+
+### Login with correct credentials
+# @name login
+POST http://localhost:3000/auth/login
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "secret123"
+}
+
+###
+
+### Login with wrong password -> 401 "Invalid credentials"
+POST http://localhost:3000/auth/login
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "wrong_password"
+}
+
+###
+
+### Login with non-existing username -> 401 "Invalid credentials"
+POST http://localhost:3000/auth/login
+Content-Type: application/json
+
+{
+  "username": "no_such_user",
+  "password": "secret123"
+}
+
+###
+
+### Refresh token via request body
+POST http://localhost:3000/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{login.response.body.refreshToken}}"
+}
+
+###
+
+### Refresh with an already-used (rotated) refresh token -> 401
+POST http://localhost:3000/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{login.response.body.refreshToken}}"
+}
+
+###
+
+### Get current user profile (requires access token)
+GET http://localhost:3000/auth/me
+Authorization: Bearer {{login.response.body.accessToken}}
+
+###
+
+### Get current user profile without token -> 401
+GET http://localhost:3000/auth/me
+
+###
+
+### Get current user profile with an invalid token -> 401
+GET http://localhost:3000/auth/me
+Authorization: Bearer this.is.not.a.valid.token
+
+###
+
+### Logout (requires access token)
+POST http://localhost:3000/auth/logout
+Authorization: Bearer {{login.response.body.accessToken}}
+
+###
+
+
+### =========================
+### ANNOUNCEMENTS (public)
+### =========================
+
+### GET all announcements (no params)
+GET http://localhost:3000/announcements
+
+###
+
+### GET with search
+GET http://localhost:3000/announcements?search=ноутбук
+
+###
+
+### GET with sort and page
+GET http://localhost:3000/announcements?sort=oldest&page=2
+
+###
+
+### GET by id (exists)
+GET http://localhost:3000/announcements/1
+
+###
+
+### GET by id (not exists)
+GET http://localhost:3000/announcements/9999
+
+###
+
+
+### =========================
+### ANNOUNCEMENTS (protected)
+### =========================
+
+### Login again to get a fresh token for creating announcements
+# @name loginForCreate
+POST http://localhost:3000/auth/login
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "secret123"
+}
+
+###
+
+### POST without token -> 401
+POST http://localhost:3000/announcements
+Content-Type: application/json
+
+{
+  "title": "Продам ноутбук ASUS",
+  "description": "Відмінний стан, 16GB RAM, SSD 512GB",
+  "price": 18000,
+  "category": "sale",
+  "contactInfo": "0991234567"
+}
+
+###
+
+### POST valid data with token -> 201, userId зберігається автоматично
+# @name createAnnouncement
+POST http://localhost:3000/announcements
+Content-Type: application/json
+Authorization: Bearer {{loginForCreate.response.body.accessToken}}
+
+{
+  "title": "Продам ноутбук ASUS",
+  "description": "Відмінний стан, 16GB RAM, SSD 512GB",
+  "price": 18000,
+  "category": "sale",
+  "contactInfo": "0991234567"
+}
+
+###
+
+### POST invalid data (validation error)
+POST http://localhost:3000/announcements
+Content-Type: application/json
+Authorization: Bearer {{loginForCreate.response.body.accessToken}}
+
+{
+  "title": "Hi",
+  "price": -100,
+  "category": "unknown"
+}
+
+###
+
+### PATCH partial update, own announcement -> 200
+PATCH http://localhost:3000/announcements/{{createAnnouncement.response.body.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginForCreate.response.body.accessToken}}
+
+{
+  "price": 16000
+}
+
+###
+
+### PATCH without token -> 401
+PATCH http://localhost:3000/announcements/{{createAnnouncement.response.body.id}}
+Content-Type: application/json
+
+{
+  "price": 16000
+}
+
+###
+
+### PATCH not existing id -> 404
+PATCH http://localhost:3000/announcements/9999
+Content-Type: application/json
+Authorization: Bearer {{loginForCreate.response.body.accessToken}}
+
+{
+  "price": 16000
+}
+
+###
+
+### Login as another user to attempt editing someone else's announcement
+# @name loginOther
+POST http://localhost:3000/auth/login
+Content-Type: application/json
+
+{
+  "username": "olena_koval",
+  "password": "secret456"
+}
+
+###
+
+### PATCH someone else's announcement -> 403 "Access denied"
+PATCH http://localhost:3000/announcements/{{createAnnouncement.response.body.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginOther.response.body.accessToken}}
+
+{
+  "price": 1
+}
+
+###
+
+### DELETE someone else's announcement -> 403 "Access denied"
+DELETE http://localhost:3000/announcements/{{createAnnouncement.response.body.id}}
+Authorization: Bearer {{loginOther.response.body.accessToken}}
+
+###
+
+### DELETE without token -> 401
+DELETE http://localhost:3000/announcements/{{createAnnouncement.response.body.id}}
+
+###
+
+### DELETE own announcement -> 204
+DELETE http://localhost:3000/announcements/{{createAnnouncement.response.body.id}}
+Authorization: Bearer {{loginForCreate.response.body.accessToken}}
+
+###
+
+### DELETE not existing id -> 404
+DELETE http://localhost:3000/announcements/9999
+Authorization: Bearer {{loginForCreate.response.body.accessToken}}
+
+###
